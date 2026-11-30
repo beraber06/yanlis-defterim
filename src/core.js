@@ -12,7 +12,7 @@ var INTERVALS=[1,3,7,15,30];
 var MONTHS=["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
 var DAYS=["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
 var VIEWS=["home","defter","analiz","ayarlar"];
-var APP_VERSION="Sürüm 24 · 15 Kasım 2026";
+var APP_VERSION="Sürüm 25 · 30 Kasım 2026";
 var LOGO_TILE='{{LOGO_TILE}}';
 var ICONS={
   cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
@@ -141,9 +141,12 @@ function bySubjectTurns(list){
 function newReserve(){return S.maxPerDay>0?Math.max(1,Math.round(S.maxPerDay*0.15)):0}
 function todayStats(){
   var t=todayStr(),n=0,r=0;
-  items.forEach(function(i){if(i.lastReview===t){if(i.firstSeen===t)n++;else r++}});
+  items.forEach(function(i){if(i.lastReview===t&&i.practiceOn!==t){if(i.firstSeen===t)n++;else r++}});
   return {n:n,r:r,done:n+r};
 }
+/* extra questions asked for today with "10 soru daha" */
+function extraToday(){try{var o=JSON.parse(lsGet("extra")||"{}");return o.d===todayStr()?(+o.n||0):0}catch(e){return 0}}
+function addExtra(n){lsSet("extra",JSON.stringify({d:todayStr(),n:extraToday()+n}))}
 function todayQueue(){
   var st=todayStats(),due=items.filter(isDue);
   var rev=due.filter(function(i){return (i.reviews||0)>0}).sort(function(a,b){return a.next<b.next?-1:a.next>b.next?1:(a.createdAt||0)-(b.createdAt||0)});
@@ -153,7 +156,7 @@ function todayQueue(){
   var pool=neu.concat(started).sort(byAge);
   neu=takeTurns(bySubjectTurns(pool.filter(isFresh)),bySubjectTurns(pool.filter(function(i){return !isFresh(i)}))).filter(function(i){return !(i.firstSeen===t&&i.lastReview===t)});
   if(!(S.maxPerDay>0))return rev.concat(neu);
-  var cap=Math.max(0,S.maxPerDay-st.done),keep=Math.min(Math.max(0,newReserve()-st.n),neu.length,cap);
+  var cap=Math.max(0,S.maxPerDay+extraToday()-st.done),keep=Math.min(Math.max(0,newReserve()-st.n),neu.length,cap);
   var q=rev.slice(0,cap-keep).concat(neu).slice(0,cap);
   return q;
 }
@@ -228,10 +231,12 @@ function renderHome(){
     hero.appendChild(el("h2",null,"Bugünlük tamam!"));
     var up=items.filter(function(i){return !i.mastered&&i.next}).sort(function(a,b){return a.next<b.next?-1:1});
     var msg=st.done?("Bugün "+st.done+" soru tekrar ettin. "):"";
-    if(waiting)msg+="Günlük sınıra ulaştın; kalan "+waiting+" soru sonraki günlerde gelecek.";
+    if(waiting)msg+="Günlük sınıra ulaştın; kalan "+waiting+" soru sonraki günlerde gelecek. Biraz daha çalışmak istersen:";
     else if(up.length){var nx=up[0].next,cnt=up.filter(function(i){return i.next===nx}).length;msg+="Sıradaki tekrar "+relDay(nx)+": "+cnt+" soru."}
     else msg+="Bütün soruların öğrenildi.";
     hero.appendChild(el("p","sub",msg));
+    if(waiting&&!readOnly){var more=Math.min(10,waiting);hero.appendChild(btn("block",more+" soru daha çöz",function(){addExtra(more);render();startReview()}));
+      hero.appendChild(btn("on-hero block",more+" soruluk PDF",function(){addExtra(more);render();openPdf(todayQueue().map(function(i){return i.id}),{daily:true})}))}
   }
   w.appendChild(hero);
   if(items.length)w.appendChild(weekCard());
@@ -373,7 +378,12 @@ function gradePatch(it,ok,on){
   return patch;
 }
 function grade(it,ok){
-  var patch=gradePatch(it,ok),wk=weekNow(),mB=items.filter(function(i){return i.mastered}).length;
+  var patch=gradePatch(it,ok);
+  /* answers given in a topic practice ("Şimdi çöz") do not use up today's list */
+  var td=todayStr();
+  if(rv&&rv.custom&&patch.lastReview===td){if(it.lastReview!==td||it.practiceOn===td)patch.practiceOn=td}
+  else if(it.practiceOn)patch.practiceOn=null;
+  var wk=weekNow(),mB=items.filter(function(i){return i.mastered}).length;
   if(rv){if(ok)rv.ok++;else rv.bad++;rv.idx++;rv.revealed=false}
   col.doc(it.id).update(patch).then(function(){
     afterStudy(wk);

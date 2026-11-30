@@ -2,7 +2,7 @@ import subprocess, time, sys, json, os
 from playwright.sync_api import sync_playwright
 
 SP = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-PHOTO = "/mnt/user-data/attachments/bae31379-8827-55ca-bf4e-e1891bb149aa/afcca981-image.jpg"
+PHOTO = SP+"/tests/test-question.jpg"
 PHOTO2 = SP + "/tests/test-question.jpg"
 OUT = SP + "/tests/out"
 os.makedirs(OUT, exist_ok=True)
